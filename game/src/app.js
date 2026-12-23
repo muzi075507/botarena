@@ -16,6 +16,16 @@ const arenaBg = new Image();
 let arenaBgReady = false;
 arenaBg.onload = () => { arenaBgReady = true; drawAll(); };
 arenaBg.src = 'assets/arena-bg.jpg';
+// v5 art: auction hall behind Replay, wooden paddle disc for revealed bids.
+// Both optional — absent files fall back to warehouse / hand-drawn paddle.
+const auctionBg = new Image();
+let auctionBgReady = false;
+auctionBg.onload = () => { auctionBgReady = true; drawAll(); };
+auctionBg.src = 'assets/auction-bg.jpg';
+const paddleImg = new Image();
+let paddleReady = false;
+paddleImg.onload = () => { paddleReady = true; drawAll(); };
+paddleImg.src = 'assets/bid-paddle.png';
 
 // ---------- tiny synth blips (no audio files, no network) ----------
 let audioCtx = null;
@@ -198,7 +208,7 @@ function botCard(el, bot, seatLabel, score, cap, won, bid, isWinner, flip, side)
     <div class="bot-blurb">${bot.blurb}</div>
     <div class="meters">${meter('attack', st.aggression, bot.color)}
       ${meter('margin', st.margin, bot.color)}${meter('patience', st.patience, bot.color)}</div>
-    <div class="bigscore">${score}<span class="dim" style="font-size:16px"> pts</span></div>
+    <div class="bigscore"><span class="score-num" data-score="${score}">${score}</span><span class="dim" style="font-size:13px"> pts</span></div>
     <div class="bar-label"><span>capacity</span><span>${cap} / 24</span></div>
     <div class="bar"><i style="width:${cap / 24 * 100}%;background:${bot.color}"></i></div>
     <div class="bar-label"><span>orders won</span><span>${won}</span></div>
@@ -473,18 +483,26 @@ function drawRobot(ctx, x, y, bot, celebrating, bid, flipP, side) {
   ctx.save(); ctx.translate(px, py);
   const flipScale = Math.max(0.08, Math.abs(Math.cos(flipP * Math.PI)));
   ctx.scale(flipScale, 1);
-  ctx.fillStyle = flipP < 0.5 ? '#1e293b' : '#fff7d6';
-  roundRect(ctx, -27, -34, 54, 62, 8); ctx.fill();
-  ctx.strokeStyle = bot.color; ctx.lineWidth = 3; roundRect(ctx, -27, -34, 54, 62, 8); ctx.stroke();
+  if (flipP >= 0.5 && paddleReady) {
+    // revealed bid written on the wooden auction paddle
+    ctx.drawImage(paddleImg, -34, -40, 68, 68);
+    ctx.strokeStyle = bot.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, -6, 33, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#5b3a12'; roundRect(ctx, -4, 24, 8, 22, 3); ctx.fill();
+  } else {
+    ctx.fillStyle = flipP < 0.5 ? '#1e293b' : '#fff7d6';
+    roundRect(ctx, -27, -34, 54, 62, 8); ctx.fill();
+    ctx.strokeStyle = bot.color; ctx.lineWidth = 3; roundRect(ctx, -27, -34, 54, 62, 8); ctx.stroke();
+  }
   ctx.textAlign = 'center';
   if (flipP < 0.5) {
     ctx.fillStyle = '#facc15'; ctx.font = '900 24px sans-serif'; ctx.fillText('?', 0, 8);
     ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#a9bce8'; ctx.fillText('SEALED', 0, 22);
   } else if (bid === null || bid === undefined) {
-    ctx.fillStyle = '#64748b'; ctx.font = '900 15px sans-serif'; ctx.fillText('PASS', 0, 6);
+    ctx.fillStyle = '#64748b'; ctx.font = '900 15px sans-serif'; ctx.fillText('PASS', 0, 0);
   } else {
-    ctx.fillStyle = '#071018'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('BID', 0, -12);
-    ctx.font = '900 30px sans-serif'; ctx.fillText(String(bid), 0, 20);
+    ctx.fillStyle = '#071018'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('BID', 0, -18);
+    ctx.font = '900 30px sans-serif'; ctx.fillText(String(bid), 0, 14);
   }
   ctx.restore();
   ctx.fillStyle = '#fff'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
@@ -527,22 +545,52 @@ function drawLadder(ctx, W, y, r, player) {
 }
 
 function spawnConfetti(player, x, y, color) {
-  for (let i = 0; i < 42; i++) {
+  const palette = [color, '#facc15', '#fff7d6', '#22d3ee', '#f472b6'];
+  for (let i = 0; i < 78; i++) {
     player.particles.push({
-      x, y, vx: (Math.random() - 0.5) * 5.2, vy: -Math.random() * 4.6 - 1.4,
-      life: 1, size: 3 + Math.random() * 4,
-      color: [color, '#facc15', '#fff7d6', '#22d3ee'][i % 4],
-      rot: Math.random() * Math.PI,
+      x, y, vx: (Math.random() - 0.5) * 6.4, vy: -Math.random() * 5.4 - 1.6,
+      life: 1, size: 3 + Math.random() * 5,
+      color: palette[i % palette.length],
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+      shape: i % 4, // 0 rect · 1 circle · 2 star · 3 ribbon
+    });
+  }
+}
+// Spark burst when a sealed paddle flips open.
+function spawnFlipSparks(player, x, y, color) {
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 1.2 + Math.random() * 2.6;
+    player.particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.6,
+      life: 0.75, size: 1.8 + Math.random() * 2.4,
+      color: i % 3 ? color : '#fff7d6',
+      rot: a, vr: 0.2, shape: 1,
     });
   }
 }
 function drawParticles(ctx, player) {
   player.particles = player.particles.filter(p => p.life > 0);
   for (const p of player.particles) {
-    p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.life -= 0.022; p.rot += 0.12;
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.vx *= 0.985;
+    p.life -= 0.02; p.rot += p.vr || 0.12;
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
-    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.62);
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color; ctx.shadowBlur = 8;
+    if (p.shape === 1) {
+      ctx.beginPath(); ctx.arc(0, 0, p.size * 0.45, 0, Math.PI * 2); ctx.fill();
+    } else if (p.shape === 2) {
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const rr = k % 2 ? p.size * 0.45 : p.size, aa = k * Math.PI / 5;
+        ctx[k ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr);
+      }
+      ctx.closePath(); ctx.fill();
+    } else if (p.shape === 3) {
+      ctx.fillRect(-p.size * 1.3, -p.size * 0.22, p.size * 2.6, p.size * 0.44);
+    } else {
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.62);
+    }
     ctx.restore();
   }
   ctx.globalAlpha = 1;
@@ -609,13 +657,15 @@ function drawMomentum(ctx, W, H, player) {
   ctx.textAlign = 'right'; ctx.fillText('31–60 · seats swapped', x1, H - 12);
 }
 
-function drawStage(canvas, player, t) {
+function drawStage(canvas, player, t, bgKind) {
   const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
   const s = stateAt(player, player.step);
   const recs = recordsOf(player.log);
   const next = recs[player.step];
   const last = s.last;
-  if (arenaBgReady) { ctx.drawImage(arenaBg, 0, 0, W, H);
+  const bgImg = bgKind === 'auction' && auctionBgReady ? auctionBg
+    : arenaBgReady ? arenaBg : null;
+  if (bgImg) { ctx.drawImage(bgImg, 0, 0, W, H);
     const shadeG = ctx.createLinearGradient(0, 0, 0, H);
     shadeG.addColorStop(0, 'rgba(7,11,24,.42)'); shadeG.addColorStop(0.55, 'rgba(7,11,24,.30)');
     shadeG.addColorStop(1, 'rgba(7,11,24,.62)');
@@ -687,6 +737,39 @@ function whatIfLine(player) {
   return whatIf(player, recordsOf(player.log)[player.step - 1], true);
 }
 
+
+// ---------- v6 FX helpers: typewriter banner, score count-up ----------
+const SHOT_MODE = new URLSearchParams(location.search).has('shot');
+const typeTimers = new WeakMap();
+function typeBanner(el, text) {
+  if (!el || el.dataset.full === text) return;
+  el.dataset.full = text;
+  clearInterval(typeTimers.get(el));
+  if (SHOT_MODE || text.length < 8) { el.textContent = text; return; }
+  let i = 0; el.textContent = '';
+  typeTimers.set(el, setInterval(() => {
+    i += 3; el.textContent = text.slice(0, i);
+    if (i >= text.length) clearInterval(typeTimers.get(el));
+  }, 14));
+}
+function countScores(player, ids, s) {
+  const prev = player._shown || { x: s.scoreX, y: s.scoreY };
+  const anim = (cardId, from, to) => {
+    const el = $(cardId).querySelector('.score-num');
+    if (!el || from === to || SHOT_MODE) return;
+    const t0 = performance.now();
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / 450);
+      el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1 && el.isConnected) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  anim(ids.cardX, prev.x, s.scoreX);
+  anim(ids.cardY, prev.y, s.scoreY);
+  player._shown = { x: s.scoreX, y: s.scoreY };
+}
+
 function renderPlayer(player, ids) {
   const s = stateAt(player, player.step);
   const r = s.last;
@@ -698,13 +781,14 @@ function renderPlayer(player, ids) {
   botCard($(ids.cardY), player.botY, 'BOT Y · ' + (player.step < 30 ? 'SEAT B' : 'SEAT A ★tie priority'),
     s.scoreY, s.capY, s.wonY, r ? (xSeat === 'A' ? r.bidB : r.bidA) : undefined,
     !!r && !!r.winner && r.winner !== xSeat, flip, 'Y');
-  $(ids.banner).textContent = banner(player);
+  typeBanner($(ids.banner), banner(player));
+  countScores(player, ids, s);
   if (ids.whatif) $(ids.whatif).textContent = whatIfLine(player);
   if (ids.projection) renderProjection(player);
   $(ids.label).textContent = `order ${player.step} / 60`;
   if (ids.strip) strip($(ids.strip), player);
   logTable($(ids.log), player);
-  drawStage($(ids.canvas), player, performance.now());
+  drawStage($(ids.canvas), player, performance.now(), ids.canvas === 'replayStage' ? 'auction' : 'arena');
 }
 const ARENA_IDS = { cardX: 'cardX', cardY: 'cardY', banner: 'orderBanner', whatif: 'whatifLine', projection: 'projection', label: 'stepLabel', log: 'duelLog', canvas: 'stage' };
 const REPLAY_IDS = { cardX: 'replayCardX', cardY: 'replayCardY', banner: 'replayBanner', whatif: 'replayWhatif', label: 'rStepLabel', strip: 'replayStrip', log: 'replayLog', canvas: 'replayStage' };
@@ -719,10 +803,14 @@ function setStep(player, step, ids) {
   if (player.step !== prev) {
     player.revealAt = performance.now();
     const r = stateAt(player, player.step).last;
-    if (r && r.winner && player.step > prev) {
-      const xWon = r.winner === xSeatOf(r);
-      spawnConfetti(player, xWon ? 148 : 492, 176,
-        xWon ? player.botX.color : player.botY.color);
+    if (r && player.step > prev) {
+      spawnFlipSparks(player, 218, 178, player.botX.color);
+      spawnFlipSparks(player, 422, 178, player.botY.color);
+      if (r.winner) {
+        const xWon = r.winner === xSeatOf(r);
+        spawnConfetti(player, xWon ? 148 : 492, 176,
+          xWon ? player.botX.color : player.botY.color);
+      }
     }
   }
   if (ids === REPLAY_IDS) $('rScrub').value = player.step;
@@ -1063,6 +1151,6 @@ else if (shot === 'league') showScreen('league');
 else if (shot === 'compare') showScreen('compare');
 else setStep(arena, 6, ARENA_IDS);
 setInterval(() => { // gentle idle animation on visible stage
-  if ($('screen-arena').classList.contains('on') && arena.log) drawStage($('stage'), arena, performance.now());
-  if ($('screen-replay').classList.contains('on') && replay.log) drawStage($('replayStage'), replay, performance.now());
+  if ($('screen-arena').classList.contains('on') && arena.log) drawStage($('stage'), arena, performance.now(), 'arena');
+  if ($('screen-replay').classList.contains('on') && replay.log) drawStage($('replayStage'), replay, performance.now(), 'auction');
 }, 120);

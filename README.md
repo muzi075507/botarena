@@ -141,7 +141,8 @@ try it live. Never use `Math.random` — derive randomness from `state.seed`
   JSON export/import
 - `game/src/app.js` — the five screens, canvas arena, playback controls
 - `game/assets/` — local AI art (`arena-bg.jpg`, `robot-x.jpg`,
-  `robot-y.jpg`, `crate.jpg`; absent = hand-drawn fallback)
+  `robot-y.jpg`, `robot-hero.jpg`, `auction-bg.jpg`, `crate.jpg`,
+  `bid-paddle.png`; absent = hand-drawn fallback)
 - `main.ts` — stages `game/` + `screenshots/` and writes `dossier.json`
 
 MIT licensed. Built for the make.fun BotArena bounty:
